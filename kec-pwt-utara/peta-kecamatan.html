@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Peta Kecamatan - Purwokerto Utara</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="./resources/ol.css">
+<link rel="stylesheet" href="resources/fontawesome-all.min.css">
+<link rel="stylesheet" href="./resources/ol-layerswitcher.css">
+<link rel="stylesheet" href="./resources/qgis2web.css">
+
+<style>
+:root {
+  --primary: #10b981;
+  --dark: #0f172a;
+  --white: #ffffff;
+  --slate-100: #f1f5f9;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Poppins', sans-serif; background: var(--slate-100); overflow: hidden; }
+
+/* HEADER */
+header {
+  background: var(--dark);
+  color: white;
+  padding: 12px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 60px;
+  position: relative;
+  z-index: 1000;
+}
+.logo-area { display: flex; align-items: center; gap: 10px; text-decoration: none; color: white; }
+.logo-area img { width: 30px; }
+.nav-links { display: flex; gap: 15px; list-style: none; }
+.nav-links a { color: rgba(255,255,255,0.7); text-decoration: none; font-size: 0.85rem; transition: 0.3s; }
+.nav-links a:hover { color: var(--primary); }
+
+/* MAIN LAYOUT */
+.main-wrapper { display: flex; height: calc(100vh - 60px); position: relative; }
+
+/* SIDEBAR CONTROL */
+.sidebar {
+  width: 300px;
+  background: white;
+  height: 100%;
+  padding: 20px;
+  box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+  z-index: 500;
+  overflow-y: auto;
+  transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.sidebar.hidden { transform: translateX(-100%); position: absolute; }
+
+.card-tool {
+  background: var(--slate-100);
+  padding: 15px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+  border-left: 4px solid var(--primary);
+}
+.card-tool h4 { font-size: 0.9rem; margin-bottom: 10px; color: var(--dark); }
+
+/* MAP AREA */
+#map { flex-grow: 1; background: #eee; position: relative; }
+
+/* FLOATING BUTTONS */
+.map-controls {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 400;
+}
+.btn-float {
+  background: white;
+  border: none;
+  width: 45px;
+  height: 45px;
+  border-radius: 10px;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: 0.3s;
+}
+.btn-float:hover { background: var(--primary); color: white; transform: scale(1.1); }
+
+/* CHECKBOX STYLING */
+.check-item { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 0.85rem; cursor: pointer; }
+.check-item input { accent-color: var(--primary); width: 16px; height: 16px; }
+
+/* SEARCH BOX */
+#searchContainer {
+  position: absolute;
+  top: 80px; /* diturunkan supaya tidak numpuk header */
+  left: 20px;
+  z-index: 1000;
+  background: #fff;
+  border-radius: 10px;
+  padding: 5px 10px;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+}
+#searchContainer input {
+  border: none;
+  outline: none;
+  font-size: 0.85rem;
+  width: 200px;
+}
+
+/* RESPONSIVE */
+@media (max-width:768px){
+  #searchContainer input { width: 140px; }
+  .sidebar { width: 80%; transform: translateX(-100%); }
+  .sidebar.active { transform: translateX(0); }
+  .nav-links { display: none; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <a href="../index.html" class="logo-area">
+    <img src="../img/kab-banyumas.png" alt="Logo">
+    <span style="font-weight: 700; font-size: 0.9rem;">PETA KECAMATAN</span>
+  </a>
+  <ul class="nav-links">
+    <li><a href="../index.html">Beranda</a></li>
+    <li><a href="../statistik.html">Statistik</a></li>
+    <li><a href="../tentang.html">Tentang</a></li>
+  </ul>
+  <button class="btn-float" id="menuToggle" style="width: auto; padding: 0 15px; height: 35px; font-size: 0.8rem;">☰ Filter</button>
+</header>
+
+<div class="main-wrapper">
+  <aside class="sidebar" id="sidebar">
+    <div style="margin-bottom: 25px;">
+      <span class="active-badge">Peta Interaktif Aktif</span>
+      <h2 style="font-size: 1.2rem; margin-top: 10px;">Kontrol Lapisan</h2>
+      <p style="font-size: 0.75rem; color: #64748b;">Pilih wilayah yang ingin ditampilkan</p>
+    </div>
+
+    <div class="card-tool">
+      <h4>Wilayah Utama</h4>
+      <label class="check-item">
+        <input type="radio" name="view" checked onclick="toggleLayer('Kecamatan')">
+        Kecamatan Purwokerto Utara
+      </label>
+    </div>
+
+    <div class="card-tool">
+      <h4>Filter Kelurahan</h4>
+      <div id="desa-filters">
+        <label class="check-item"><input type="checkbox" class="desa-check" value="Sumampir" onchange="updateFilters()"> Sumampir</label>
+        <label class="check-item"><input type="checkbox" class="desa-check" value="Bancarkembar" onchange="updateFilters()"> Bancarkembar</label>
+        <label class="check-item"><input type="checkbox" class="desa-check" value="Bobosan" onchange="updateFilters()"> Bobosan</label>
+        <label class="check-item"><input type="checkbox" class="desa-check" value="Grendeng" onchange="updateFilters()"> Grendeng</label>
+        <label class="check-item"><input type="checkbox" class="desa-check" value="Purwanegara" onchange="updateFilters()"> Purwanegara</label>
+        <label class="check-item"><input type="checkbox" class="desa-check" value="Pabuaran" onchange="updateFilters()"> Pabuaran</label>
+        <label class="check-item"><input type="checkbox" class="desa-check" value="Karangwangkal" onchange="updateFilters()"> Karangwangkal</label>
+      </div>
+    </div>
+
+    <div style="font-size: 0.7rem; color: #94a3b8; margin-top: 50px;">
+      &copy; 2025 GIS Purwokerto Utara
+    </div>
+  </aside>
+
+  <div id="map">
+    <!-- SEARCH -->
+    <div id="searchContainer">
+      🔍 <input type="text" id="searchInput" placeholder="Cari desa atau point...">
+    </div>
+
+    <div class="map-controls">
+      <button class="btn-float" onclick="window.location.reload()" title="Reset Peta">🔄</button>
+      <button class="btn-float" id="fullScreenBtn" title="Full Screen">⛶</button>
+    </div>
+
+    <div id="popup" class="ol-popup">
+      <a href="#" id="popup-closer" class="ol-popup-closer"></a>
+      <div id="popup-content"></div>
+    </div>
+  </div>
+</div>
+
+<!-- JS Libraries dan Layers (tetap seperti milikmu) -->
+<script src="resources/qgis2web_expressions.js"></script>
+<script src="resources/polyfill.js"></script>
+<script src="./resources/functions.js"></script>
+<script src="./resources/ol.js"></script>
+<script src="./resources/ol-layerswitcher.js"></script>
+<script src="layers/purwanegara_1.js"></script>
+<script src="layers/Desa_2.js"></script>
+<script src="layers/PointKantorKec_3.js"></script>
+<script src="layers/BalaiDesa_4.js"></script>
+<script src="layers/Kuburan_5.js"></script>
+<script src="layers/sekolah_6.js"></script>
+<script src="layers/purwokertoutara_7.js"></script>
+<script src="styles/purwanegara_1_style.js"></script>
+<script src="styles/Desa_2_style.js"></script>
+<script src="styles/PointKantorKec_3_style.js"></script>
+<script src="styles/BalaiDesa_4_style.js"></script>
+<script src="styles/Kuburan_5_style.js"></script>
+<script src="styles/sekolah_6_style.js"></script>
+<script src="styles/purwokertoutara_7_style.js"></script>
+<script src="./layers/layers.js" type="text/javascript"></script>
+<script src="./resources/Autolinker.min.js"></script>
+<script src="./resources/qgis2web.js"></script>
+
+<script>
+  // Toggle sidebar mobile
+  const menuToggle = document.getElementById('menuToggle');
+  const sidebar = document.getElementById('sidebar');
+  menuToggle.addEventListener('click', () => sidebar.classList.toggle('active'));
+
+  // Update filters desa
+  function updateFilters() {
+    const selectedDesas = Array.from(document.querySelectorAll('.desa-check:checked')).map(cb=>cb.value);
+    if (typeof lyr_Desa_2 === 'undefined') return;
+    const source = lyr_Desa_2.getSource();
+    source.forEachFeature(f => f.set('hideInMap', selectedDesas.length===0 || selectedDesas.includes(f.get('NAME_4'))));
+    source.changed();
+    document.querySelector('.active-badge').innerText = selectedDesas.length>0?`Filter Aktif: ${selectedDesas.length} Desa`:"Peta Interaktif Aktif";
+  }
+
+  function toggleLayer(viewName) {
+    if(viewName==='Kecamatan'){
+      document.querySelectorAll('.desa-check').forEach(cb=>cb.checked=false);
+      if(typeof lyr_purwokertoutara_7!=='undefined') lyr_purwokertoutara_7.setVisible(true);
+      if(typeof lyr_Desa_2!=='undefined'){ lyr_Desa_2.setVisible(true); lyr_Desa_2.getSource().forEachFeature(f=>f.set('hideInMap', false)); lyr_Desa_2.getSource().changed(); }
+      document.querySelector('.active-badge').innerText="Peta Interaktif Aktif";
+    }
+  }
+
+  // Fullscreen
+  document.getElementById('fullScreenBtn').addEventListener('click', ()=>{
+    const mapElem = document.getElementById('map');
+    if(!document.fullscreenElement){ mapElem.requestFullscreen(); } else { document.exitFullscreen(); }
+  });
+
+  // Search + marker
+  let searchMarker;
+  function initSearch() {
+    const searchInput = document.getElementById('searchInput');
+    searchInput.addEventListener('keyup', function(){
+      const q = this.value.toLowerCase();
+      let found = false;
+
+      // Layer Desa
+      if(typeof lyr_Desa_2!=='undefined'){
+        lyr_Desa_2.getSource().forEachFeature(f=>{
+          if(f.get('NAME_4').toLowerCase().includes(q)){
+            const center = ol.extent.getCenter(f.getGeometry().getExtent());
+            map.getView().fit(f.getGeometry().getExtent(), {maxZoom:17, duration:500});
+            addSearchMarker(center, f.get('NAME_4'));
+            found = true;
+          }
+        });
+      }
+
+      // Semua point layer
+      const pointLayers = [lyr_PointKantorKec_3, lyr_BalaiDesa_4, lyr_Kuburan_5, lyr_sekolah_6];
+      pointLayers.forEach(layer=>{
+        if(typeof layer!=='undefined'){
+          layer.getSource().forEachFeature(f=>{
+            const name = f.get('NAME_4')||f.get('Nama')||'';
+            if(name.toLowerCase().includes(q)){
+              const coords = f.getGeometry().getCoordinates();
+              map.getView().animate({center: coords, zoom:17, duration:500});
+              addSearchMarker(coords, name);
+              found = true;
+            }
+          });
+        }
+      });
+
+      if(!found && searchMarker){
+        map.removeLayer(searchMarker);
+        searchMarker = null;
+      }
+    });
+  }
+
+  function addSearchMarker(coords, name){
+    if(searchMarker) map.removeLayer(searchMarker);
+    searchMarker = new ol.layer.Vector({
+      source: new ol.source.Vector({ features: [ new ol.Feature({ geometry: new ol.geom.Point(coords), name:name }) ] }),
+      style: new ol.style.Style({ image: new ol.style.Icon({ color:'#ff0000', crossOrigin:'anonymous', src:'https://openlayers.org/en/v6.15.1/examples/data/dot.png', scale:1.5 }) })
+    });
+    map.addLayer(searchMarker);
+  }
+
+  window.addEventListener('load', ()=>setTimeout(initSearch,1000));
+</script>
+
+</body>
+</html>
